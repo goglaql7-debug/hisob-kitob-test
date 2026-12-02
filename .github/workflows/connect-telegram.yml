@@ -1,0 +1,63 @@
+name: Telegram doimiy ulanishi
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/connect-telegram.yml"]
+permissions: {}
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Ilova va bazani tekshirish, Telegram menyusini ulash
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          APP_URL: https://fintrackuz-hisob-kitob.mirahmedovabdulhafiz.chatgpt.site
+        shell: python
+        run: |
+          import hashlib, hmac, json, os
+          from urllib.request import urlopen, Request
+          from urllib.error import HTTPError, URLError
+
+          token = os.environ["BOT_TOKEN"]
+          origin = os.environ["APP_URL"].rstrip("/")
+          webhook = origin + "/telegram"
+          key = hmac.new(token.encode(), b"fintrack-webhook-v1", hashlib.sha256).hexdigest()
+
+          def request(url, payload=None, headers=None, expected=200):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = Request(url, data=data, headers={"Content-Type":"application/json", **(headers or {})})
+              try:
+                  with urlopen(req, timeout=20) as response:
+                      if response.status != expected:
+                          raise SystemExit("Kutilmagan HTTP javobi")
+                      return json.load(response)
+              except HTTPError as e:
+                  if e.code == expected:
+                      return None
+                  raise SystemExit(f"So‘rovda HTTP {e.code} xatosi") from None
+              except URLError:
+                  raise SystemExit("Ulanish xatosi") from None
+
+          def telegram(method, payload):
+              result = request("https://api.telegram.org/bot" + token + "/" + method, payload)
+              if not result.get("ok"):
+                  raise SystemExit(method + " bajarilmadi")
+              return result["result"]
+
+          assert request(origin + "/health")["ready"]
+          request(origin + "/api/records", expected=401)
+          request(webhook, {}, expected=403)
+          reply = request(webhook, {"message":{"text":"/start","from":{"id":1},"chat":{"id":1,"type":"private"}}},
+                          {"X-Telegram-Bot-Api-Secret-Token":key})
+          assert reply["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == origin + "/"
+          assert telegram("getMe", {})["username"].lower() == "fintrackuzibot"
+          telegram("setWebhook", {"url":webhook,"allowed_updates":["message"],"secret_token":key})
+          telegram("setChatMenuButton", {"menu_button":{"type":"web_app","text":"Hisob-kitob","web_app":{"url":origin+"/"}}})
+          telegram("setMyCommands", {"commands":[{"command":c,"description":d} for c,d in [
+              ("start","Hisob-kitobni ochish"),("balans","Balansni ko‘rish"),("qarzlar","Ochiq qarzlar"),
+              ("kirim","Kirim kiritish"),("chiqim","Chiqim kiritish"),
+              ("menga","Berilgan qarz"),("qarzman","Olingan qarz")]]})
+          assert telegram("getWebhookInfo", {})["url"] == webhook
+          assert telegram("getChatMenuButton", {})["web_app"]["url"] == origin+"/"
+          print("Baza, kirish nazorati, /start tugmasi, doimiy webhook va Telegram menyusi tekshirildi.")
