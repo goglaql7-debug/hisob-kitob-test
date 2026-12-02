@@ -6,7 +6,7 @@ on:
 permissions: {}
 concurrency:
   group: telegram-start-test
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -47,7 +47,7 @@ jobs:
           offset = 0
           deadline = time.monotonic() + 240
           while time.monotonic() < deadline:
-              for update in telegram("getUpdates", offset=offset, timeout=10):
+              for update in telegram("getUpdates", offset=offset, timeout=10, allowed_updates=json.dumps(["message"])):
                   offset = update["update_id"] + 1
                   message = update.get("message", {})
                   command = message.get("text", "").split()
