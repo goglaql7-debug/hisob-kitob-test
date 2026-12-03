@@ -25,6 +25,8 @@ jobs:
           key = hmac.new(token.encode(), b"fintrack-webhook-v1", hashlib.sha256).hexdigest()
 
           def request(url, payload=None, headers=None, expected=200):
+              label = url[len(origin):] if url.startswith(origin + "/") else url.rsplit("/",1)[-1]
+              print("Tekshiruv:", label, flush=True)
               data = json.dumps(payload).encode() if payload is not None else None
               req = Request(url, data=data, headers={"Content-Type":"application/json", **(headers or {})})
               try:
