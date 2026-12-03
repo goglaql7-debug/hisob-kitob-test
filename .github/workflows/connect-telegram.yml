@@ -55,9 +55,11 @@ jobs:
           assert reply["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == origin + "/"
           assert telegram("getMe", {})["username"].lower() == "fintrackuzibot"
           telegram("setWebhook", {"url":webhook,"allowed_updates":["message"],"secret_token":key})
-          telegram("setChatMenuButton", {"menu_button":{"type":"web_app","text":"Hisob-kitob","web_app":{"url":origin+"/"}}})
+          telegram("setMyName", {"name":"Hamyonim"})
+          assert telegram("getMyName", {})["name"] == "Hamyonim"
+          telegram("setChatMenuButton", {"menu_button":{"type":"web_app","text":"Hamyonim","web_app":{"url":origin+"/"}}})
           telegram("setMyCommands", {"commands":[{"command":c,"description":d} for c,d in [
-              ("start","Hisob-kitobni ochish"),("balans","Balansni ko‘rish"),("qarzlar","Ochiq qarzlar"),
+              ("start","Hamyonimni ochish"),("balans","Balansni ko‘rish"),("qarzlar","Ochiq qarzlar"),
               ("kirim","Kirim kiritish"),("chiqim","Chiqim kiritish"),
               ("menga","Berilgan qarz"),("qarzman","Olingan qarz")]]})
           assert telegram("getWebhookInfo", {})["url"] == webhook
