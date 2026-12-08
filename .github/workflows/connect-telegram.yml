@@ -1,8 +1,6 @@
 name: Telegram doimiy ulanishi
 on:
   workflow_dispatch:
-  push:
-    paths: [".github/workflows/connect-telegram.yml"]
 permissions: {}
 jobs:
   connect:
@@ -12,7 +10,7 @@ jobs:
       - name: Ilova va bazani tekshirish, Telegram menyusini ulash
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          APP_URL: https://fintrackuz-hisob-kitob.mirahmedovabdulhafiz.chatgpt.site
+          APP_URL: ${{ vars.APP_URL }}
         shell: python
         run: |
           import hashlib, hmac, json, os
@@ -20,7 +18,11 @@ jobs:
           from urllib.error import HTTPError, URLError
 
           token = os.environ["BOT_TOKEN"]
+          if not token:
+              raise SystemExit("BOT_TOKEN GitHub Secret’da bo‘lishi kerak.")
           origin = os.environ["APP_URL"].rstrip("/")
+          if not origin.startswith("https://"):
+              raise SystemExit("APP_URL uchun HTTPS manzil kerak.")
           webhook = origin + "/telegram"
           key = hmac.new(token.encode(), b"fintrack-webhook-v1", hashlib.sha256).hexdigest()
 
@@ -50,9 +52,7 @@ jobs:
           assert request(origin + "/health")["ready"]
           request(origin + "/api/records", expected=401)
           request(webhook, {}, expected=403)
-          reply = request(webhook, {"message":{"text":"/start","from":{"id":1},"chat":{"id":1,"type":"private"}}},
-                          {"X-Telegram-Bot-Api-Secret-Token":key})
-          assert reply["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == origin + "/"
+          # Do not send a fake /start update here: it would attempt to message a test chat.
           assert telegram("getMe", {})["username"].lower() == "fintrackuzibot"
           telegram("setWebhook", {"url":webhook,"allowed_updates":["message"],"secret_token":key})
           telegram("setMyName", {"name":"Hamyonim"})
