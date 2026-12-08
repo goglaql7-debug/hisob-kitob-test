@@ -96,9 +96,9 @@ async function api(method,path,body){
   if(!response.ok)throw new Error(response.status===401?"Telegram ichida ilovani qayta oching.":(raw||"Saqlash yoki yuklash amalga oshmadi. Internetni tekshirib qayta oching."));
   return raw?JSON.parse(raw):null;
 }
-function mk(id,kd,amt,note,date,paid,category,remaining){var o={id:id,amt:Number((remaining==null||remaining==="")?amt:remaining),date:date,note:note,category:category||"Boshqa",person:note,due:date,paid:!!paid};if(kd==="in"||kd==="out"){o.type=kd;S.tx.push(o)}else{o.dir=kd;S.debts.push(o)}}
+function mk(id,kd,amt,note,date,paid,category,remaining,sourceDebtId){var o={id:id,amt:Number((remaining==null||remaining==="")?amt:remaining),date:date,note:note,category:category||"Boshqa",person:note,due:date,paid:!!paid};if(kd==="in"||kd==="out"){o.type=kd;o.locked=!!sourceDebtId||/^qarz (qaytdi|to‘landi):/i.test(note||"");S.tx.push(o)}else{o.dir=kd;S.debts.push(o)}}
 function load(){
-  if(SB)return Promise.all([api("GET",""),api("GET","/api/recurring"),api("GET","/api/budgets?month="+reportMonth+"-01")]).then(function(rows){S={tx:[],debts:[],recurring:rows[1]||[],budgets:rows[2]||[]};(Array.isArray(rows[0])?rows[0]:[]).forEach(function(r){mk(r.id,r.kind,r.amount,r.note,r.date,r.paid,r.category,r.remaining_amount)})});
+  if(SB)return Promise.all([api("GET",""),api("GET","/api/recurring"),api("GET","/api/budgets?month="+reportMonth+"-01")]).then(function(rows){S={tx:[],debts:[],recurring:rows[1]||[],budgets:rows[2]||[]};(Array.isArray(rows[0])?rows[0]:[]).forEach(function(r){mk(r.id,r.kind,r.amount,r.note,r.date,r.paid,r.category,r.remaining_amount,r.source_debt_id)})});
   try{var raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):{tx:[],debts:[],recurring:[],budgets:[]};S.recurring=S.recurring||[];S.budgets=S.budgets||[]}catch(e){}return Promise.resolve()}
 function save(){if(!SB){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){load();throw Error("Saqlash uchun brauzer xotirasini tekshiring.")}}}
 function addRec(kd,amt,note,date,category){
@@ -182,7 +182,7 @@ function render(){
     h+='<h2 style="margin-top:0">Kirim va chiqimlar</h2>';
     h+='<label for="historyType">Yozuv turi</label><select class="period" id="historyType">'+[["all","Barchasi"],["in","Kirim"],["out","Chiqim"]].map(([v,label])=>'<option value="'+v+'" '+(historyType===v?'selected':'')+'>'+label+'</option>').join("")+'</select>';
     var l=S.tx.filter(t=>historyType==="all"||historyType===t.type).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.id-a.id});
-    h+=l.length?l.map(function(t){return '<div class="item"><div class="m"><div class="t">'+esc(t.note||(t.type==="in"?"Kirim":"Chiqim"))+'</div><div class="d">'+dlabel(t.date)+' · '+esc(t.category||"Boshqa")+'</div></div><div class="amt '+(t.type==="in"?"in":"out")+'">'+(t.type==="in"?"+":"−")+fmt(t.amt)+'</div><button class="btn s" data-edit="'+t.id+'" aria-label="Tahrirlash">✎</button><button class="btn s" data-del="'+t.id+'" aria-label="O‘chirish">✕</button></div>'}).join(""):'<div class="empty">Hali yozuv yo‘q</div>';
+    h+=l.length?l.map(function(t){return '<div class="item"><div class="m"><div class="t">'+esc(t.note||(t.type==="in"?"Kirim":"Chiqim"))+'</div><div class="d">'+dlabel(t.date)+' · '+esc(t.category||"Boshqa")+'</div></div><div class="amt '+(t.type==="in"?"in":"out")+'">'+(t.type==="in"?"+":"−")+fmt(t.amt)+'</div>'+(t.locked?'<span class="tag">Qarz to‘lovi</span>':'<button class="btn s" data-edit="'+t.id+'" aria-label="Tahrirlash">✎</button><button class="btn s" data-del="'+t.id+'" aria-label="O‘chirish">✕</button>')+'</div>'}).join(""):'<div class="empty">Hali yozuv yo‘q</div>';
   }
   $("view").innerHTML=h;
 }

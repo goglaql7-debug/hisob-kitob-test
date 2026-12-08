@@ -176,7 +176,7 @@ def add(record: Record, uid: int = Depends(owner)):
 def update(record_id: int, record: Record, uid: int = Depends(owner)):
     if record.kind in ("to_me", "i_owe") and not record.note.strip():
         raise HTTPException(422, "Qarz uchun ismni kiriting.")
-    db("PATCH", "records", params={"id": f"eq.{record_id}", "tg_id": f"eq.{uid}", "kind": "in.(in,out)"},
+    db("PATCH", "records", params={"id": f"eq.{record_id}", "tg_id": f"eq.{uid}", "kind": "in.(in,out)", "source_debt_id": "is.null"},
        json=record.model_dump(mode="json"))
     return {"ok": True}
 
@@ -198,7 +198,7 @@ def repay(record_id: int, payment: Repayment, uid: int = Depends(owner)):
 
 @app.delete("/api/records/{record_id}")
 def delete(record_id: int, uid: int = Depends(owner)):
-    db("DELETE", "records", params={"id": f"eq.{record_id}", "tg_id": f"eq.{uid}", "kind": "in.(in,out)"})
+    db("DELETE", "records", params={"id": f"eq.{record_id}", "tg_id": f"eq.{uid}", "kind": "in.(in,out)", "source_debt_id": "is.null"})
     return {"ok": True}
 
 

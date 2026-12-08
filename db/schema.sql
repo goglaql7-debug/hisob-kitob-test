@@ -11,6 +11,7 @@ create table if not exists records (
 );
 alter table records add column if not exists category text not null default 'Boshqa';
 alter table records add column if not exists remaining_amount numeric;
+alter table records add column if not exists source_debt_id bigint references records(id) on delete set null;
 update records set remaining_amount = case when paid then 0 else amount end
 where kind in ('to_me','i_owe') and remaining_amount is null;
 create index if not exists records_owner_date on records (tg_id, date);
@@ -103,9 +104,9 @@ begin
   if pay_amount <= 0 or pay_amount > left_amount then raise exception 'To‘lov summasi noto‘g‘ri'; end if;
   update records set remaining_amount = left_amount - pay_amount, paid = (left_amount = pay_amount)
   where id = debt_id;
-  insert into records (tg_id, kind, amount, category, note, date)
+  insert into records (tg_id, kind, amount, category, note, date, source_debt_id)
   values (owner_id, case when debt.kind = 'to_me' then 'in' else 'out' end, pay_amount,
-          'Qarz', case when debt.kind = 'to_me' then 'Qarz qaytdi: ' else 'Qarz to‘landi: ' end || debt.note, payment_date);
+          'Qarz', case when debt.kind = 'to_me' then 'Qarz qaytdi: ' else 'Qarz to‘landi: ' end || debt.note, payment_date, debt.id);
   return left_amount - pay_amount;
 end;
 $$;
@@ -119,9 +120,9 @@ returns void language sql security invoker set search_path = public as $$
     where id = debt_id and tg_id = owner_id and not paid and kind in ('to_me','i_owe')
     returning *
   )
-  insert into records (tg_id,kind,amount,note,date)
+  insert into records (tg_id,kind,amount,note,date,source_debt_id)
   select tg_id, case when kind='to_me' then 'in' else 'out' end, amount,
-         (case when kind='to_me' then 'Qarz qaytdi: ' else 'Qarz to‘landi: ' end) || note, payment_date
+         (case when kind='to_me' then 'Qarz qaytdi: ' else 'Qarz to‘landi: ' end) || note, payment_date, id
   from settled;
 $$;
 revoke all on function public.settle_debt(bigint,bigint,date) from public, anon, authenticated;
