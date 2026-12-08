@@ -26,7 +26,7 @@ h1{font-size:20px;margin:0}
 .box .v{font-size:18px;font-weight:700;margin-top:2px}
 .in{color:var(--g)}.out{color:var(--r)}
 h2{font-size:15px;margin:22px 0 8px}
-.item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px}
+.item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-bottom:8px}
 .item .m{flex:1;min-width:0}
 .item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .d{font-size:12.5px;color:var(--mute)}
@@ -77,6 +77,7 @@ input:focus,button:focus-visible{outline:2px solid var(--g);outline-offset:1px}
   </div>
   <label for="f1" id="l1">Izoh</label><input id="f1" maxlength="500" placeholder="Masalan: Mijoz to‘lovi">
   <label for="f2">Summa (so‘m)</label><input id="f2" inputmode="numeric" placeholder="1 000 000">
+  <label for="category">Toifa</label><select id="category" class="period" style="width:100%"><option>Oziq-ovqat</option><option>Transport</option><option>O‘qish</option><option>Uy</option><option>Sog‘liq</option><option>Ko‘ngilochar</option><option>Maosh</option><option>Savdo</option><option>Qarz</option><option selected>Boshqa</option></select>
   <label for="f3" id="l3">Sana</label><input id="f3" type="date">
   <div class="pr"><button class="btn s" id="cancel">Bekor qilish</button><button class="btn" id="save">Saqlash</button></div>
 </div></div>
@@ -85,26 +86,34 @@ input:focus,button:focus-visible{outline:2px solid var(--g);outline-offset:1px}
 <script src="config.js"></script>
 <script src="report.js"></script>
 <script>
-var CFG=window.APP_CONFIG||{},SB=CFG.server && window.Telegram && Telegram.WebApp.initData,KEY="hisob_kitob_v1",S={tx:[],debts:[]},view="home",kind="in";
+var CFG=window.APP_CONFIG||{},SB=CFG.server && window.Telegram && Telegram.WebApp.initData,KEY="hisob_kitob_v1",S={tx:[],debts:[],recurring:[],budgets:[]},view="home",kind="in",editingId=null;
 var TG=window.Telegram&&Telegram.WebApp;
 if(TG){TG.ready();TG.expand()}
 async function api(method,path,body){
-  var response=await fetch("/api/records"+path,{method:method,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":TG.initData},body:body?JSON.stringify(body):undefined});
-  if(!response.ok)throw new Error(response.status===401?"Telegram ichida ilovani qayta oching.":"Saqlash yoki yuklash amalga oshmadi. Internetni tekshirib qayta oching.");
-  return response.json();
+  var endpoint=path.startsWith("/api/")?path:("/api/records"+path);
+  var response=await fetch(endpoint,{method:method,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":TG.initData},body:body?JSON.stringify(body):undefined});
+  var raw=await response.text();
+  if(!response.ok)throw new Error(response.status===401?"Telegram ichida ilovani qayta oching.":(raw||"Saqlash yoki yuklash amalga oshmadi. Internetni tekshirib qayta oching."));
+  return raw?JSON.parse(raw):null;
 }
-function mk(id,kd,amt,note,date,paid){var o={id:id,amt:Number(amt),date:date,note:note,person:note,due:date,paid:!!paid};if(kd==="in"||kd==="out"){o.type=kd;S.tx.push(o)}else{o.dir=kd;S.debts.push(o)}}
+function mk(id,kd,amt,note,date,paid,category,remaining,sourceDebtId){var o={id:id,amt:Number((remaining==null||remaining==="")?amt:remaining),date:date,note:note,category:category||"Boshqa",person:note,due:date,paid:!!paid};if(kd==="in"||kd==="out"){o.type=kd;o.locked=!!sourceDebtId||/^qarz (qaytdi|to‘landi):/i.test(note||"");S.tx.push(o)}else{o.dir=kd;S.debts.push(o)}}
 function load(){
-  if(SB)return api("GET","").then(function(rows){S={tx:[],debts:[]};(Array.isArray(rows)?rows:[]).forEach(function(r){mk(r.id,r.kind,r.amount,r.note,r.date,r.paid)})});
-  try{var raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):{tx:[],debts:[]}}catch(e){}return Promise.resolve()}
+  if(SB)return Promise.all([api("GET",""),api("GET","/api/recurring"),api("GET","/api/budgets?month="+reportMonth+"-01")]).then(function(rows){S={tx:[],debts:[],recurring:rows[1]||[],budgets:rows[2]||[]};(Array.isArray(rows[0])?rows[0]:[]).forEach(function(r){mk(r.id,r.kind,r.amount,r.note,r.date,r.paid,r.category,r.remaining_amount,r.source_debt_id)})});
+  try{var raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):{tx:[],debts:[],recurring:[],budgets:[]};S.recurring=S.recurring||[];S.budgets=S.budgets||[]}catch(e){}return Promise.resolve()}
 function save(){if(!SB){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){load();throw Error("Saqlash uchun brauzer xotirasini tekshiring.")}}}
-function addRec(kd,amt,note,date){
-  if(SB)return api("POST","",{kind:kd,amount:amt,note:note,date:date,paid:false}).then(load);
-  mk(Date.now()+Math.random(),kd,amt,note,date,false);save();return Promise.resolve()}
+function addRec(kd,amt,note,date,category){
+  if(SB)return api("POST","",{kind:kd,amount:amt,note:note,date:date,category:category||"Boshqa"}).then(load);
+  mk(Date.now()+Math.random(),kd,amt,note,date,false,category);save();return Promise.resolve()}
+function updateRec(id,kd,amt,note,date,category){
+  if(SB)return api("PUT","/"+id,{kind:kd,amount:amt,note:note,date:date,category:category||"Boshqa"}).then(load);
+  var t=S.tx.find(x=>x.id==id);if(t){Object.assign(t,{type:kd,amt:amt,note:note,date:date,category:category||"Boshqa"});save()}return Promise.resolve()}
 function setPaid(d){
   var me=d.dir==="to_me",n=(me?"Qarz qaytdi: ":"Qarz to‘landi: ")+d.person;
-  if(SB)return api("POST","/"+d.id+"/settle").then(load);
+  if(SB)return api("POST","/"+d.id+"/repay",{amount:d.amt}).then(load);
   d.paid=true;return addRec(me?"in":"out",d.amt,n,TODAY)}
+function repayDebt(d,amount){
+  if(SB)return api("POST","/"+d.id+"/repay",{amount:amount}).then(load);
+  var me=d.dir==="to_me";d.amt-=amount;d.paid=d.amt===0;return addRec(me?"in":"out",amount,(me?"Qarz qaytdi: ":"Qarz to‘landi: ")+d.person,TODAY,"Qarz")}
 function delRec(id){if(SB)return api("DELETE","/"+id).then(load);S.tx=S.tx.filter(function(x){return x.id!=id});save();return Promise.resolve()}
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -128,7 +137,7 @@ function debtRow(d){
   var me=d.dir==="to_me";
   return '<div class="item"><div class="m"><div class="t">'+esc(d.person)+'</div><div class="d">'+(d.due?dlabel(d.due)+" · "+when(d.due):"Muddat yo‘q")+'</div></div>'+
   '<div class="amt '+(me?"in":"out")+'">'+fmt(d.amt)+'</div>'+
-  '<button class="btn s" data-pay="'+d.id+'">'+(me?"Oldim":"Berdim")+'</button></div>';
+  '<button class="btn s" data-partial="'+d.id+'">Qisman</button><button class="btn s" data-pay="'+d.id+'">'+(me?"Oldim":"Berdim")+'</button></div>';
 }
 function render(){
   var s=sums(),h="";
@@ -162,12 +171,18 @@ function render(){
     });
     var t30=0,end=iso(new Date(Date.now()+30*864e5));inc.forEach(function(d){if(d.due>=TODAY&&d.due<=end)t30+=d.amt});
     h+='<div class="box" style="margin-top:16px"><div class="l">Keyingi 30 kunda kutilayotgan tushum</div><div class="v in">'+fmt(t30)+' so‘m</div></div>';
+    h+='<h2>Doimiy chiqimlar</h2>';
+    if(!SB)h+='<div class="empty">Doimiy chiqimlarni yoqish uchun ilovani Telegram ichidan oching.</div>';
+    else {
+      h+='<div class="box"><label for="recNote">Nomi</label><input id="recNote" maxlength="500" placeholder="Masalan: Internet to‘lovi"><label for="recAmount">Summa (so‘m)</label><input id="recAmount" inputmode="numeric" placeholder="100 000"><label for="recCategory">Toifa</label><select id="recCategory" class="period" style="width:100%"><option>Uy</option><option>Transport</option><option>Oziq-ovqat</option><option>O‘qish</option><option selected>Boshqa</option></select><label for="recFrequency">Takrorlanishi</label><select id="recFrequency" class="period" style="width:100%"><option value="weekly">Har hafta</option><option value="monthly" selected>Har oy</option></select><label for="recDate">Birinchi sana</label><input id="recDate" type="date" value="'+TODAY+'"><button class="btn" data-repeat-add style="width:100%;margin-top:12px">Doimiy chiqim qo‘shish</button></div>';
+      h+=S.recurring.length?S.recurring.map(function(r){return '<div class="item"><div class="m"><div class="t">'+esc(r.note||r.category)+'</div><div class="d">'+esc(r.category)+' · '+(r.frequency==="weekly"?"har hafta":"har oy")+' · keyingisi '+dlabel(r.next_date)+'</div></div><div class="amt out">'+fmt(r.amount)+'</div><button class="btn s" data-repeat-toggle="'+r.id+'" data-active="'+(!r.active)+'">'+(r.active?"To‘xtatish":"Davom ettirish")+'</button></div>'}).join(""):'<div class="empty">Hozircha doimiy chiqim yo‘q.</div>';
+    }
   }
   if(view==="hist"){
     h+='<h2 style="margin-top:0">Kirim va chiqimlar</h2>';
     h+='<label for="historyType">Yozuv turi</label><select class="period" id="historyType">'+[["all","Barchasi"],["in","Kirim"],["out","Chiqim"]].map(([v,label])=>'<option value="'+v+'" '+(historyType===v?'selected':'')+'>'+label+'</option>').join("")+'</select>';
     var l=S.tx.filter(t=>historyType==="all"||historyType===t.type).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.id-a.id});
-    h+=l.length?l.map(function(t){return '<div class="item"><div class="m"><div class="t">'+esc(t.note||(t.type==="in"?"Kirim":"Chiqim"))+'</div><div class="d">'+dlabel(t.date)+'</div></div><div class="amt '+(t.type==="in"?"in":"out")+'">'+(t.type==="in"?"+":"−")+fmt(t.amt)+'</div><button class="btn s" data-del="'+t.id+'" aria-label="O‘chirish">✕</button></div>'}).join(""):'<div class="empty">Hali yozuv yo‘q</div>';
+    h+=l.length?l.map(function(t){return '<div class="item"><div class="m"><div class="t">'+esc(t.note||(t.type==="in"?"Kirim":"Chiqim"))+'</div><div class="d">'+dlabel(t.date)+' · '+esc(t.category||"Boshqa")+'</div></div><div class="amt '+(t.type==="in"?"in":"out")+'">'+(t.type==="in"?"+":"−")+fmt(t.amt)+'</div>'+(t.locked?'<span class="tag">Qarz to‘lovi</span>':'<button class="btn s" data-edit="'+t.id+'" aria-label="Tahrirlash">✎</button><button class="btn s" data-del="'+t.id+'" aria-label="O‘chirish">✕</button>')+'</div>'}).join(""):'<div class="empty">Hali yozuv yo‘q</div>';
   }
   $("view").innerHTML=h;
 }
@@ -176,15 +191,20 @@ document.addEventListener("click",function(e){
   if(t.dataset.v){view=t.dataset.v;render();return}
   if(t.dataset.pay){
     var d=S.debts.find(function(x){return x.id==t.dataset.pay});if(d&&!d.paid){t.disabled=true;setPaid(d).then(render).finally(()=>t.disabled=false)}return}
+  if(t.dataset.partial){var debt=S.debts.find(function(x){return x.id==t.dataset.partial});if(!debt||debt.paid)return;var part=Number(prompt("Qancha qaytarildi? Qoldiq: "+fmt(debt.amt)+" so‘m",String(debt.amt)));if(!Number.isSafeInteger(part)||part<=0||part>debt.amt){alert("To‘lov summasi qolgan qarzdan oshmasligi kerak.");return}repayDebt(debt,part).then(render);return}
   if(t.dataset.del&&confirm("Yozuv o‘chirilsinmi?")){delRec(t.dataset.del).then(render);return}
+  if(t.dataset.edit){var old=S.tx.find(x=>x.id==t.dataset.edit);if(old){editingId=old.id;kind=old.type;$('f1').value=old.note||"";$('f2').value=old.amt;$('f3').value=old.date;$('category').value=old.category||"Boshqa";$('sheet').classList.add('open');setKind(kind)}return}
+  if(t.dataset.repeatAdd){addRecurring();return}
+  if(t.dataset.repeatToggle){api("PATCH","/api/recurring/"+t.dataset.repeatToggle+"?active="+t.dataset.active).then(load).then(render);return}
+  if(t.dataset.budgetAdd){var cat=prompt("Qaysi toifa uchun oylik limit qo‘yamiz?","Oziq-ovqat");if(!cat)return;var amount=Number(prompt("Oylik limit summasi (so‘m):","500000"));if(!Number.isSafeInteger(amount)||amount<=0){alert("Limit summasi noto‘g‘ri.");return}api("PUT","/api/budgets",{month:reportMonth+"-01",category:cat.trim(),amount:amount}).then(load).then(render);return}
   if(t.dataset.k){setKind(t.dataset.k);return}
-  if(t.id==="add"||t.dataset.quick){if(t.dataset.quick) kind=t.dataset.quick;$("sheet").classList.add("open");setKind(kind);$("f3").value=TODAY}
+  if(t.id==="add"||t.dataset.quick){editingId=null;if(t.dataset.quick) kind=t.dataset.quick;$('f1').value="";$('f2').value="";$('category').value="Boshqa";$("sheet").classList.add("open");setKind(kind);$("f3").value=TODAY}
   if(t.id==="cancel")close();
   if(t.id==="save")submit();
   if(t.id==="th"){var r=document.documentElement,dk=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.theme=dk?"light":"dark"}
 });
 $("sheet").addEventListener("click",function(e){if(e.target===$("sheet"))close()});
-function close(){$("sheet").classList.remove("open")}
+function close(){$("sheet").classList.remove("open");editingId=null}
 function setKind(k){
   kind=k;
   document.querySelectorAll("#kind button").forEach(function(b){b.classList.toggle("on",b.dataset.k===k)});
@@ -194,11 +214,17 @@ function setKind(k){
   $("l3").textContent=dbt?"Qaytarish muddati":"Sana";
 }
 function submit(){
-  var amt=Number($("f2").value.replace(/\s/g,"")),txt=$("f1").value.trim(),dt=$("f3").value||TODAY;
+  var amt=Number($("f2").value.replace(/\s/g,"")),txt=$("f1").value.trim(),dt=$("f3").value||TODAY,cat=$("category").value;
   if(!/^\d+$/.test($("f2").value.replace(/\s/g,""))||!Number.isSafeInteger(amt)||amt<=0){alert("Summani musbat butun so‘mda kiriting.");$("f2").focus();return}
   if(kind!=="in"&&kind!=="out"&&!txt){$("f1").focus();return}
   $("save").disabled=true;
-  Promise.resolve().then(()=>addRec(kind,amt,txt,dt)).then(function(){$("f1").value="";$("f2").value="";close();render()}).finally(()=>$("save").disabled=false);
+  Promise.resolve().then(()=>editingId?updateRec(editingId,kind,amt,txt,dt,cat):addRec(kind,amt,txt,dt,cat)).then(function(){$("f1").value="";$("f2").value="";close();render()}).finally(()=>$('save').disabled=false);
+}
+function addRecurring(){
+  var amount=Number($("recAmount").value.replace(/\s/g,"")),note=$("recNote").value.trim(),category=$("recCategory").value,frequency=$("recFrequency").value,next_date=$("recDate").value;
+  if(!SB){alert("Doimiy chiqimlar Telegram orqali ochilgan ilovada ishlaydi.");return}
+  if(!Number.isSafeInteger(amount)||amount<=0||!next_date){alert("Summa va birinchi sanani to‘g‘ri kiriting.");return}
+  api("POST","/api/recurring",{amount:amount,note:note,category:category,frequency:frequency,next_date:next_date}).then(load).then(render);
 }
 $("mode").textContent=SB?"Telegram hisobiga ulangan":"Yozuvlar shu brauzerda saqlanadi";
 window.addEventListener("unhandledrejection",function(e){alert(e.reason.message||"Amal bajarilmadi.");});

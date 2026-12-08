@@ -1,0 +1,35 @@
+name: FinTrack kundalik eslatma va takroriy xarajatlar
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: fintrack-daily-job
+  cancel-in-progress: false
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Kunlik vazifalarni bajarish
+        shell: python
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+        run: |
+          import json, os
+          from urllib.request import Request, urlopen
+
+          origin = os.environ["APP_URL"].rstrip("/")
+          secret = os.environ["JOB_SECRET"]
+          if not origin.startswith("https://") or not secret:
+              raise SystemExit("GitHub Actions’da APP_URL variables va JOB_SECRET secret qiymatini kiriting.")
+          request = Request(origin + "/api/jobs/daily", data=b"{}", method="POST",
+                            headers={"Content-Type":"application/json", "X-Job-Secret":secret})
+          with urlopen(request, timeout=60) as response:
+              result = json.load(response)
+          if not result.get("ok"):
+              raise SystemExit("Kunlik vazifa to‘liq bajarilmadi.")
+          print("Takroriy chiqimlar:", result["recurring_processed"])
+          print("Eslatmalar yuborildi:", result["reminders_sent"])

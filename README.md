@@ -1,22 +1,41 @@
-# Hisob-kitob • Telegram Mini App
-## Ishga tushirish
-1. @BotFather orqali alohida bot yarating (/newbot). Tokenni saqlang.
-2. Supabase loyihasida SQL Editor → New query orqali db/schema.sql ni bir marta bajaring. Project URL va server uchun service_role kalitini oling.
-3. Docker Compose o‘rnatilgan Linux serverga papkani ko‘chiring. Domen yoki subdomenning DNS A yozuvini server IP manziliga yo‘naltiring. 80 va 443 portlari ochiq va bo‘sh bo‘lsin.
-4. Papkada quyidagini bajaring.
+# FinTrack
 
-       cp .env.example .env
+Telegram Mini App: kirim, chiqim, qarz, oylik hisobot, toifa limitlari va takroriy chiqimlarni boshqaradi. Server rejimida ma’lumotlar Telegram foydalanuvchi ID’si bo‘yicha Supabase’da saqlanadi.
 
-   .env ichiga APP_DOMAIN (faqat domen nomi), BOT_TOKEN, SUPABASE_URL va SUPABASE_SERVICE_KEY qiymatlarini yozing. Bu fayl serverda qoladi.
-5. Quyidagi buyruq web ilova, bot va HTTPS xizmatini ishga tushiradi.
+## Kerakli sozlamalar
 
-       docker compose up -d --build
+1. Supabase loyihasida `db/schema.sql` faylini SQL Editor’da bajaring. Yangilanishlarni o‘rnatayotganda ham qayta bajaring: migratsiyalar mavjud jadvallarga ustun va jadvallarni xavfsiz qo‘shadi.
+2. Linux serverda Docker Compose, ochiq 80/443 portlari va domen uchun DNS A yozuvi bo‘lishi kerak.
+3. `.env.example` faylidan `.env` yarating. Domen, Telegram BotFather tokeni, Supabase URL va `service_role` kalitini kiriting. `JOB_SECRET` uchun uzun tasodifiy qiymat yarating, masalan `openssl rand -hex 32`.
+4. `.env` serverda qolishi va GitHub’ga kiritilmasligi kerak.
+5. Ilovani ishga tushiring:
 
-6. Telegramda botga /start yuboring. “Ilovani ochish” yoki “Hisob-kitob” menyusini bosing. Ekranda “Telegram hisobiga ulangan” yozuvi chiqadi. Sinov kirimini qo‘shing, /balans orqali natijani tekshiring. Brauzerda mustaqil ochilgan nusxa yozuvlarni o‘sha qurilmada saqlaydi.
-7. Holatni ko‘rish uchun docker compose ps, xatoni tekshirish uchun docker compose logs --tail=40 bot web https buyrug‘ini ishlating.
+   ```sh
+   docker compose up -d --build
+   ```
 
-## Soat 08:00 dagi qarz eslatmalari
-ZIP ichidagi .github papkasi bilan birga loyihani GitHub repozitoriysining ildiziga yuklang. Actions yoqilgan bo‘lishi kerak. Settings → Secrets and variables → Actions orqali BOT_TOKEN, SUPABASE_URL va SUPABASE_SERVICE_KEY kiriting. Kunlik eslatma → Run workflow orqali sinang. Telegramda avval /start yuborilgan bo‘lishi va muddatli ochiq qarz bo‘lishi kerak. Jadval Toshkent vaqti bo‘yicha ishlaydi.
+6. GitHub repository Settings → Secrets and variables → Actions’da `BOT_TOKEN`, `JOB_SECRET` secretlarini va `APP_URL` variable’ini kiriting. `APP_URL` — `https://` bilan boshlanadigan ilova domeni.
+7. GitHub Actions’dan **Telegram doimiy ulanishi** workflow’ini qo‘lda ishga tushiring. U API’ni tekshiradi, webhook, bot menyusi va buyruqlarini ulaydi.
+8. Botga `/start` yuborib Mini App’ni oching. Serverdagi saqlashni tekshirish uchun kirim kiriting, ilovani yopib qayta oching.
 
-## Kundalik foydalanish
-Bosh sahifada + Kirim yoki − Chiqim tugmasi orqali yozuv kiriting. Qarz uchun pastdagi + tugmasini bosing, qarz yo‘nalishi, ism, summa va qaytarish sanasini kiriting. Oldim/Berdim bosilganda ochiq qarz yopiladi va pul harakati tarixga tushadi. Oy hisoboti sanaga qarab kirim, chiqim va ularning farqini hisoblaydi. Tarixni turi bo‘yicha filtrlash mumkin.
+## Funksiyalar
+
+- Kirim/chiqim yozuvlari, toifalar, tarixdan tahrirlash va o‘chirish.
+- Qarzni qayd qilish, qisman yoki to‘liq qaytarish va to‘lovlarni kirim/chiqim tarixiga yozish.
+- Oy hisobotlari va toifa bo‘yicha oylik limitlar.
+- Haftalik yoki oylik takroriy chiqimlar. GitHub Actions kundalik vazifasi belgilangan kunda chiqimni bazaga kiritadi.
+- Muddatli qarzlar uchun Toshkent vaqti bilan kunlik eslatmalar.
+- Telegram’da `/balans`, `/qarzlar`, `/kirim`, `/chiqim`, `/menga`, `/qarzman` buyruqlari.
+
+## Kundalik vazifa
+
+`.github/workflows/daily-job.yml` har kuni UTC 03:00’da (Toshkent 08:00) ishga tushadi. Qo‘lda tekshirish uchun GitHub Actions’dan **FinTrack kundalik eslatma va takroriy xarajatlar** workflow’ini ishga tushiring. Workflow `APP_URL` variable’i va `JOB_SECRET` secreti bilan himoyalangan `/api/jobs/daily` endpointiga murojaat qiladi.
+
+## Holatni tekshirish
+
+```sh
+docker compose ps
+docker compose logs --tail=80 app https
+```
+
+`GET /health` server ishlayotganini bildiradi. Telegram webhook’ni qayta ulash uchun **Telegram doimiy ulanishi** workflow’ini ishga tushiring.

@@ -1,14 +1,9 @@
 services:
-  web:
+  app:
     build: .
     restart: unless-stopped
     env_file: .env
     ports: ["127.0.0.1:8000:8000"]
-  bot:
-    build: .
-    restart: unless-stopped
-    env_file: .env
-    command: ["python", "bot/bot.py"]
     environment:
       WEBAPP_URL: https://${APP_DOMAIN:?APP_DOMAIN ni kiriting}
   https:
