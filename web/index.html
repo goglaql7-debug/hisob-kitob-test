@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hisob-kitob</title>
+<title>FinTrack 2.0</title>
 <style>
 :root{--bg:#f3f5f0;--card:#fff;--ink:#17201a;--mute:#6b776e;--line:#e2e7df;--g:#1f8f5f;--gd:#146b46;--r:#d6483b;--b:#2b6fd6;--amber:#c98412;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -56,10 +56,26 @@ input:focus,button:focus-visible{outline:2px solid var(--g);outline-offset:1px}
 .seg.four button{font-size:12.5px}
 </style>
 <link rel="stylesheet" href="dashboard.css">
-</head>
+<style>
+:root{--bg:#f1f5fa;--ink:#14233b;--mute:#64748b;--line:#dce5ef;--g:#087e68;--gd:#07594d}
+:root[data-theme="dark"]{--bg:#0c1525;--card:#172438;--ink:#eaf1fa;--mute:#a0afc4;--line:#2b3b51;--g:#36c9a0}
+.app{max-width:600px;padding:22px 18px 120px}
+.top{gap:12px}.top>div{flex:1}.top h1{font-size:25px;letter-spacing:-1px}
+.bal{background:linear-gradient(125deg,#14233b,#193e59 65%,#087e68);border-radius:26px;padding:25px;box-shadow:0 12px 28px #14233b22}
+.bal .n{font-size:clamp(24px,7vw,38px);overflow-wrap:anywhere}
+.box{border-radius:19px;padding:16px;box-shadow:0 3px 12px #14233b08;min-width:0}
+.box .v{overflow-wrap:anywhere}
+h2{font-size:17px;letter-spacing:-.25px}
+.btn{min-height:42px;border-radius:13px}
+nav{box-shadow:0 -5px 25px #14233b0d}
+nav button.t{padding:5px 4px;font-size:11px}
+.plus{background:#087e68}
+#planningResult p{overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1525;--card:#172438;--ink:#eaf1fa;--mute:#a0afc4;--line:#2b3b51;--g:#36c9a0}}
+</style></head>
 <body>
 <div class="app">
-  <div class="top"><span class="mark" aria-hidden="true">≋</span><div><h1>Hisob-kitob</h1><div class="sub" id="today"></div></div><button class="ib" id="th" aria-label="Mavzu">◐</button></div>
+  <div class="top"><span class="mark" aria-hidden="true">≋</span><div><h1>FinTrack <small style="font-size:11px;color:var(--mute)">2.0</small></h1><div class="sub" id="today"></div></div><button class="ib" id="th" aria-label="Mavzu">◐</button></div>
   <p class="sub" id="mode"></p><div id="view"></div>
 </div>
 
@@ -138,6 +154,7 @@ function render(){
     h+='<div class="row"><div class="box"><div class="l">Jami kirim</div><div class="v in">'+fmt(s.i)+'</div></div><div class="box"><div class="l">Jami chiqim</div><div class="v out">'+fmt(s.o)+'</div></div>';
     h+='<div class="box"><div class="l">Menga qarzdorlar</div><div class="v in">'+fmt(s.tm)+'</div></div><div class="box"><div class="l">Mening qarzim</div><div class="v out">'+fmt(s.io)+'</div></div></div>';
     h+=monthReport();
+    h+='<h2>Moliyaviy reja</h2><div class="box"><button class="btn" id="planning">Budjet va jamg‘arma</button><button class="btn s" id="exportCsv">CSV hisobot</button><div id="planningResult"></div></div>';
     var up=S.debts.filter(function(d){return !d.paid&&d.due}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,4);
     h+='<h2>Yaqin to‘lovlar</h2>';
     h+=up.length?up.map(debtRow).join(""):'<div class="empty">Hozircha qarz yoki kutilayotgan to‘lov yo‘q.<br>“+” tugmasi bilan qo‘shing.</div>';
@@ -179,6 +196,8 @@ document.addEventListener("click",function(e){
   if(t.dataset.del&&confirm("Yozuv o‘chirilsinmi?")){delRec(t.dataset.del).then(render);return}
   if(t.dataset.k){setKind(t.dataset.k);return}
   if(t.id==="add"||t.dataset.quick){if(t.dataset.quick) kind=t.dataset.quick;$("sheet").classList.add("open");setKind(kind);$("f3").value=TODAY}
+  if(t.id==="planning")openPlanning().catch(e=>alert(e.message));
+  if(t.id==="exportCsv")exportCsv();
   if(t.id==="cancel")close();
   if(t.id==="save")submit();
   if(t.id==="th"){var r=document.documentElement,dk=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.theme=dk?"light":"dark"}
@@ -202,6 +221,27 @@ function submit(){
 }
 $("mode").textContent=SB?"Telegram hisobiga ulangan":"Yozuvlar shu brauzerda saqlanadi";
 window.addEventListener("unhandledrejection",function(e){alert(e.reason.message||"Amal bajarilmadi.");});
+async function planApi(method,path,body){
+  if(!SB)throw Error("Telegram orqali oching.");
+  const r=await fetch("/api/"+path,{method,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":TG.initData},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw Error("Amal bajarilmadi.");
+  return r.json();
+}
+async function openPlanning(){
+  const [b,g]=await Promise.all([planApi("GET","budget"),planApi("GET","goals")]);
+  const el=$("planningResult");if(!el)return;
+  const spent=S.tx.filter(t=>t.type==="out"&&t.date.slice(0,7)===TODAY.slice(0,7)&&t.date<=TODAY).reduce((a,t)=>a+t.amt,0);
+  el.innerHTML='<p>Oylik budjet: '+(b.length?fmt(b[0].amount):"Belgilanmagan")+'</p><p>Sarflandi: '+fmt(spent)+'</p><button class="btn s" id="setBudget">Budjet belgilash</button><h2>Jamg‘armalar</h2>'+g.map(x=>'<p>'+esc(x.name)+' — '+fmt(x.saved)+' / '+fmt(x.target)+' <button class="btn s" data-goal="'+Number(x.id)+'">Yangilash</button></p>').join("")+'<button class="btn s" id="newGoal">Maqsad qo‘shish</button>';
+  $("setBudget").onclick=async()=>{const a=Number(prompt("Oylik budjet (so‘m)"));if(Number.isSafeInteger(a)&&a>0){await planApi("PUT","budget",{amount:a});await openPlanning()}};
+  $("newGoal").onclick=async()=>{const name=prompt("Maqsad nomi");if(!name)return;const target=Number(prompt("Maqsad summasi"));if(Number.isSafeInteger(target)&&target>0){await planApi("POST","goals",{name,target});await openPlanning()}};
+  el.querySelectorAll("[data-goal]").forEach(btn=>btn.onclick=async()=>{const raw=prompt("Jami jamg‘arilgan summa");if(raw===null)return;const saved=Number(raw);if(Number.isSafeInteger(saved)&&saved>=0){await planApi("PATCH","goals/"+btn.dataset.goal,{saved});await openPlanning()}});
+}
+function exportCsv(){
+  const cell=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,"'load().then(render);").replace(/"/g,'""')+'"';
+  const rows=[["Sana","Tur","Summa","Izoh"],...S.tx.map(t=>[t.date,t.type,t.amt,t.note])];
+  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="fintrack.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 load().then(render);
 </script>
 </body>

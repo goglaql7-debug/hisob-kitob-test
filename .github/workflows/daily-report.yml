@@ -1,0 +1,22 @@
+name: FinTrack daily report
+on:
+  schedule:
+    - cron: '0 3 * * *'
+permissions:
+  contents: read
+concurrency: fintrack-daily-report
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r bot/requirements.txt
+      - run: python bot/daily_report.py
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
