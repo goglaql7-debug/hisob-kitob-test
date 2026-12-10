@@ -32,6 +32,16 @@ def handle(m):
             send(chat, f"<b>Hisobot: {start} — {today()}</b>\nKirim: {fmt(i)}\nChiqim: {fmt(o)}\nFarq: {fmt(i-o)}")
         elif txt in ("Kirim", "Chiqim"):
             send(chat, f"Namuna: {txt.lower()} 25000 izoh")
+        elif cmd == "/admin":
+            admins = {x.strip() for x in os.environ.get("ADMIN_IDS","").split(",")}
+            if str(uid) not in admins:
+                send(chat, "Ruxsat yo‘q.")
+                return
+            rows = db_get("select=tg_id,date&order=id")
+            users = {r["tg_id"] for r in rows}
+            start = str(today() - timedelta(days=6))
+            active = {r["tg_id"] for r in rows if start <= r["date"] <= str(today())}
+            send(chat, f"<b>Statistika</b>\nYozuv kiritgan foydalanuvchilar: {len(users)}\n7 kunlik faol: {len(active)}\nJami yozuvlar: {len(rows)}")
         elif cmd == "/balans":
             i, o, tm, io, _ = summary(uid)
             send(chat, f"💰 Balans: <b>{fmt(i-o)}</b> so‘m\n⬆️ Kirim: {fmt(i)}\n⬇️ Chiqim: {fmt(o)}\n"
