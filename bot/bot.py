@@ -1,5 +1,6 @@
 """Telegram bot (long polling). Istalgan serverda yoki kompyuteringizda ishlaydi: python bot/bot.py"""
-import os, time, requests
+import os, time, requests, re
+from decimal import Decimal
 from datetime import date
 from common import *
 
@@ -8,13 +9,30 @@ HELP = ("/balans - hisob holati\n/qarzlar - ochiq qarzlar\n"
         "/kirim 500000 izoh\n/chiqim 200000 izoh\n"
         "/menga Ism 500000 2026-12-20 - menga qarz\n/qarzman Ism 500000 2026-12-20 - men qarzman")
 
+def track_user(uid):
+    url = SB.rsplit("/", 1)[0] + "/bot_users"
+    response = requests.post(url, headers={**H, "Prefer": "resolution=merge-duplicates"}, json={"tg_id": uid, "last_seen": datetime.now(ZoneInfo("UTC")).isoformat()}, timeout=10)
+    response.raise_for_status()
+
 def handle(m):
     if m.get("chat", {}).get("type") != "private":
         return
     chat, uid, txt = m["chat"]["id"], m["from"]["id"], (m.get("text") or "").strip()
     p = txt.split(); cmd = p[0].split("@")[0].lower() if p else ""
     try:
-        if cmd == "/start":
+        track_user(uid)
+    except requests.RequestException:
+        print("Analytics unavailable", flush=True)
+    try:
+        if cmd == "/admin":
+            if str(uid) not in {x.strip() for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()}:
+                send(chat, "Bu bo‘lim faqat administrator uchun.")
+                return
+            response = requests.post(SB.rsplit("/", 1)[0] + "/rpc/bot_stats", headers=H, json={}, timeout=15)
+            response.raise_for_status()
+            stats = response.json()
+            send(chat, "FinTrack statistikasi\n" + "\n".join(f"{label}: {stats[key]}" for key, label in [("known_users","Ma’lum foydalanuvchilar"),("active_today","Bugun faol"),("active_7d","7 kun"),("active_30d","30 kun"),("record_users","Hisob yuritganlar"),("records","Yozuvlar")]))
+        elif cmd == "/start":
             mk = {"inline_keyboard": [[{"text": "📱 Ilovani ochish", "web_app": {"url": WEBAPP}}]]} if WEBAPP else None
             send(chat, "Salom! Hisob-kitob botiga xush kelibsiz.\n\n" + HELP, mk)
         elif cmd == "/balans":
@@ -36,7 +54,16 @@ def handle(m):
                    note=p[1], date=date.fromisoformat(due).isoformat(), paid=False)
             send(chat, "✅ Qarz saqlandi")
         else:
-            send(chat, HELP)
+            match = re.fullmatch(r"(kirim|chiqim)\s+(\d{1,15}(?:[.,]\d{1,3})?)\s*(ming|mln|million)?\s*(.*)", txt, re.IGNORECASE)
+            if match:
+                kind, number, unit, note = match.groups()
+                amount = Decimal(number.replace(",", ".")) * {"ming": 1000, "mln": 1000000, "million": 1000000, "": 1}[(unit or "").lower()]
+                if amount != amount.to_integral_value():
+                    raise ValueError("Summa")
+                db_add(tg_id=uid, kind="in" if kind.lower()=="kirim" else "out", amount=int(amount), note=note, date=str(today()), paid=False)
+                send(chat, f"✅ Saqlandi: {fmt(amount)} so‘m")
+            else:
+                send(chat, HELP + "\n\nOddiy matn: chiqim 25 ming transport")
     except (IndexError, ValueError):
         send(chat, "Format noto‘g‘ri. Namuna:\n" + HELP)
 
