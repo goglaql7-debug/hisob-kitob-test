@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hisob-kitob</title>
+<title>FinTrack 2.0</title>
 <style>
 :root{--bg:#f3f5f0;--card:#fff;--ink:#17201a;--mute:#6b776e;--line:#e2e7df;--g:#1f8f5f;--gd:#146b46;--r:#d6483b;--b:#2b6fd6;--amber:#c98412;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -56,10 +56,26 @@ input:focus,button:focus-visible{outline:2px solid var(--g);outline-offset:1px}
 .seg.four button{font-size:12.5px}
 </style>
 <link rel="stylesheet" href="dashboard.css">
-</head>
+<style>
+:root{--bg:#f1f5fa;--ink:#14233b;--mute:#64748b;--line:#dce5ef;--g:#087e68;--gd:#07594d}
+:root[data-theme="dark"]{--bg:#0c1525;--card:#172438;--ink:#eaf1fa;--mute:#a0afc4;--line:#2b3b51;--g:#36c9a0}
+.app{max-width:600px;padding:22px 18px 120px}
+.top{gap:12px}.top>div{flex:1}.top h1{font-size:25px;letter-spacing:-1px}
+.bal{background:linear-gradient(125deg,#14233b,#193e59 65%,#087e68);border-radius:26px;padding:25px;box-shadow:0 12px 28px #14233b22}
+.bal .n{font-size:clamp(24px,7vw,38px);overflow-wrap:anywhere}
+.box{border-radius:19px;padding:16px;box-shadow:0 3px 12px #14233b08;min-width:0}
+.box .v{overflow-wrap:anywhere}
+h2{font-size:17px;letter-spacing:-.25px}
+.btn{min-height:42px;border-radius:13px}
+nav{box-shadow:0 -5px 25px #14233b0d}
+nav button.t{padding:5px 4px;font-size:11px}
+.plus{background:#087e68}
+#planningResult p{overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1525;--card:#172438;--ink:#eaf1fa;--mute:#a0afc4;--line:#2b3b51;--g:#36c9a0}}
+</style></head>
 <body>
 <div class="app">
-  <div class="top"><span class="mark" aria-hidden="true">≋</span><div><h1>Hisob-kitob</h1><div class="sub" id="today"></div></div><button class="ib" id="th" aria-label="Mavzu">◐</button></div>
+  <div class="top"><span class="mark" aria-hidden="true">≋</span><div><h1>FinTrack <small style="font-size:11px;color:var(--mute)">2.0</small></h1><div class="sub" id="today"></div></div><button class="ib" id="th" aria-label="Mavzu">◐</button></div>
   <p class="sub" id="mode"></p><div id="view"></div>
 </div>
 
