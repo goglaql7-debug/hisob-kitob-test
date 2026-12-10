@@ -138,6 +138,7 @@ function render(){
     h+='<div class="row"><div class="box"><div class="l">Jami kirim</div><div class="v in">'+fmt(s.i)+'</div></div><div class="box"><div class="l">Jami chiqim</div><div class="v out">'+fmt(s.o)+'</div></div>';
     h+='<div class="box"><div class="l">Menga qarzdorlar</div><div class="v in">'+fmt(s.tm)+'</div></div><div class="box"><div class="l">Mening qarzim</div><div class="v out">'+fmt(s.io)+'</div></div></div>';
     h+=monthReport();
+    h+='<h2>Moliyaviy reja</h2><div class="box"><button class="btn" id="planning">Budjet va jamg‘arma</button><button class="btn s" id="exportCsv">CSV hisobot</button><div id="planningResult"></div></div>';
     var up=S.debts.filter(function(d){return !d.paid&&d.due}).sort(function(a,b){return a.due<b.due?-1:1}).slice(0,4);
     h+='<h2>Yaqin to‘lovlar</h2>';
     h+=up.length?up.map(debtRow).join(""):'<div class="empty">Hozircha qarz yoki kutilayotgan to‘lov yo‘q.<br>“+” tugmasi bilan qo‘shing.</div>';
@@ -179,6 +180,8 @@ document.addEventListener("click",function(e){
   if(t.dataset.del&&confirm("Yozuv o‘chirilsinmi?")){delRec(t.dataset.del).then(render);return}
   if(t.dataset.k){setKind(t.dataset.k);return}
   if(t.id==="add"||t.dataset.quick){if(t.dataset.quick) kind=t.dataset.quick;$("sheet").classList.add("open");setKind(kind);$("f3").value=TODAY}
+  if(t.id==="planning")openPlanning().catch(e=>alert(e.message));
+  if(t.id==="exportCsv")exportCsv();
   if(t.id==="cancel")close();
   if(t.id==="save")submit();
   if(t.id==="th"){var r=document.documentElement,dk=r.dataset.theme==="dark"||(!r.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.theme=dk?"light":"dark"}
@@ -202,6 +205,27 @@ function submit(){
 }
 $("mode").textContent=SB?"Telegram hisobiga ulangan":"Yozuvlar shu brauzerda saqlanadi";
 window.addEventListener("unhandledrejection",function(e){alert(e.reason.message||"Amal bajarilmadi.");});
+async function planApi(method,path,body){
+  if(!SB)throw Error("Telegram orqali oching.");
+  const r=await fetch("/api/"+path,{method,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":TG.initData},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw Error("Amal bajarilmadi.");
+  return r.json();
+}
+async function openPlanning(){
+  const [b,g]=await Promise.all([planApi("GET","budget"),planApi("GET","goals")]);
+  const el=$("planningResult");if(!el)return;
+  const spent=S.tx.filter(t=>t.type==="out"&&t.date.slice(0,7)===TODAY.slice(0,7)&&t.date<=TODAY).reduce((a,t)=>a+t.amt,0);
+  el.innerHTML='<p>Oylik budjet: '+(b.length?fmt(b[0].amount):"Belgilanmagan")+'</p><p>Sarflandi: '+fmt(spent)+'</p><button class="btn s" id="setBudget">Budjet belgilash</button><h2>Jamg‘armalar</h2>'+g.map(x=>'<p>'+esc(x.name)+' — '+fmt(x.saved)+' / '+fmt(x.target)+' <button class="btn s" data-goal="'+Number(x.id)+'">Yangilash</button></p>').join("")+'<button class="btn s" id="newGoal">Maqsad qo‘shish</button>';
+  $("setBudget").onclick=async()=>{const a=Number(prompt("Oylik budjet (so‘m)"));if(Number.isSafeInteger(a)&&a>0){await planApi("PUT","budget",{amount:a});await openPlanning()}};
+  $("newGoal").onclick=async()=>{const name=prompt("Maqsad nomi");if(!name)return;const target=Number(prompt("Maqsad summasi"));if(Number.isSafeInteger(target)&&target>0){await planApi("POST","goals",{name,target});await openPlanning()}};
+  el.querySelectorAll("[data-goal]").forEach(btn=>btn.onclick=async()=>{const raw=prompt("Jami jamg‘arilgan summa");if(raw===null)return;const saved=Number(raw);if(Number.isSafeInteger(saved)&&saved>=0){await planApi("PATCH","goals/"+btn.dataset.goal,{saved});await openPlanning()}});
+}
+function exportCsv(){
+  const cell=v=>'"'+String(v??"").replace(/^[\s]*[=+@-]/,"'load().then(render);").replace(/"/g,'""')+'"';
+  const rows=[["Sana","Tur","Summa","Izoh"],...S.tx.map(t=>[t.date,t.type,t.amt,t.note])];
+  const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download="fintrack.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 load().then(render);
 </script>
 </body>
