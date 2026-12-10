@@ -10,6 +10,7 @@ HELP = ("/balans - hisob holati\n/qarzlar - ochiq qarzlar\n"
         "/menga Ism 500000 2026-12-20 - menga qarz\n/qarzman Ism 500000 2026-12-20 - men qarzman")
 
 MENU = {"keyboard":[[{"text":"Balans"},{"text":"Kirim"},{"text":"Chiqim"}],[{"text":"Qarzlar"},{"text":"Haftalik hisobot"},{"text":"Oylik hisobot"}]],"resize_keyboard":True}
+VOICE_ALLOWED = set()
 def handle(m):
     if m.get("chat", {}).get("type") != "private":
         return
@@ -18,6 +19,25 @@ def handle(m):
     match = re.fullmatch(r"(kirim|chiqim)\s+([0-9]+)(?:\s+(.*))?", txt, re.I)
     if match:
         txt = "/" + txt
+    if m.get("voice"):
+        send(chat, "Ovozli xabarni Google Gemini orqali matnga aylantirish uchun /ovoz buyrug‘i bilan rozilik bildiring, keyin ovozni qayta yuboring.")
+        if uid not in VOICE_ALLOWED:
+            return
+        try:
+            from voice import transcribe
+            transcript = transcribe(m["voice"])
+            send(chat, "Aniqlangan matn: "+escape(transcript)+"\nTasdiqlash uchun kirim yoki chiqim va summani matn ko‘rinishida yuboring.")
+        except Exception:
+            send(chat, "Ovozli xizmat ishlamadi. Matn orqali kiriting.")
+        return
+    if txt == "/ovoz":
+        VOICE_ALLOWED.add(uid)
+        send(chat, "Rozilik qabul qilindi. Ovozli xabar yuboring. /ovoz_off orqali bekor qiling.")
+        return
+    if txt == "/ovoz_off":
+        VOICE_ALLOWED.discard(uid)
+        send(chat, "Ovozli xizmat o‘chirildi.")
+        return
     p = txt.split(); cmd = p[0].split("@")[0].lower() if p else ""
     try:
         if cmd == "/start":
