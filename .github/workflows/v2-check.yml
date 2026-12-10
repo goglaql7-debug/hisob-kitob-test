@@ -1,0 +1,19 @@
+name: FinTrack V2 checks
+on:
+  push:
+    branches: [fintrack-v2-dec10]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q bot
+      - run: pip install -r bot/requirements.txt
+      - run: python -c "from bot.server import app; assert any(r.path == '/api/budget' for r in app.routes)"
