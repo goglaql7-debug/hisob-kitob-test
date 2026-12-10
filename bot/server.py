@@ -93,4 +93,48 @@ def config():
     return Response("window.APP_CONFIG={server:true};", media_type="application/javascript")
 
 
+
+class Budget(BaseModel):
+    amount: int = Field(gt=0, le=9007199254740991)
+
+class Goal(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    target: int = Field(gt=0, le=9007199254740991)
+
+@app.get("/api/budget")
+def get_budget(uid: int = Depends(owner)):
+    month = datetime.now(ZoneInfo("Asia/Tashkent")).date().replace(day=1)
+    return db("GET", "budgets", params={"tg_id": f"eq.{uid}", "month": f"eq.{month}"})
+
+@app.put("/api/budget")
+def put_budget(budget: Budget, uid: int = Depends(owner)):
+    month = datetime.now(ZoneInfo("Asia/Tashkent")).date().replace(day=1)
+    # PostgREST upsert via a dedicated request.
+    key = os.environ["SUPABASE_SERVICE_KEY"]
+    try:
+        response = requests.post(os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/budgets",
+            headers={"apikey":key,"Authorization":"Bearer "+key,"Prefer":"resolution=merge-duplicates"},
+            params={"on_conflict":"tg_id,month"},json={"tg_id":uid,"month":str(month),"amount":budget.amount},timeout=15)
+        response.raise_for_status()
+    except requests.RequestException:
+        raise HTTPException(502, "Budjet saqlanmadi.")
+    return {"ok":True}
+
+@app.get("/api/goals")
+def goals(uid: int = Depends(owner)):
+    return db("GET", "savings_goals", params={"tg_id":f"eq.{uid}","order":"id"})
+
+@app.post("/api/goals")
+def add_goal(goal: Goal, uid: int = Depends(owner)):
+    db("POST","savings_goals",json={**goal.model_dump(),"tg_id":uid})
+    return {"ok":True}
+
+class GoalProgress(BaseModel):
+    saved: int = Field(ge=0, le=9007199254740991)
+
+@app.patch("/api/goals/{goal_id}")
+def update_goal(goal_id: int, progress: GoalProgress, uid: int = Depends(owner)):
+    db("PATCH","savings_goals",params={"id":f"eq.{goal_id}","tg_id":f"eq.{uid}"},json=progress.model_dump())
+    return {"ok":True}
+
 app.mount("/", StaticFiles(directory=root / "web", html=True), name="web")
