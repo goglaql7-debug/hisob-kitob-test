@@ -1,7 +1,6 @@
 name: FinTrack daily report
 on:
-  schedule:
-    - cron: '0 3 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency: fintrack-daily-report
